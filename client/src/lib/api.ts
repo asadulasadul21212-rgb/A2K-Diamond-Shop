@@ -80,13 +80,13 @@ export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {
   status: number;
-  fields?: FieldErrors;
+  fieldErrors?: FieldErrors;
 
-  constructor(message: string, status: number, fields?: FieldErrors) {
+  constructor(message: string, status: number, fieldErrors?: FieldErrors) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.fields = fields;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -105,7 +105,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const message = data?.error ?? 'Something went wrong. Please try again.';
-    throw new ApiError(message, response.status, data?.fields);
+    throw new ApiError(message, response.status, data?.fieldErrors);
   }
 
   return data as T;
