@@ -13,18 +13,28 @@ Modern, mobile-friendly e-commerce foundation for **A2K Diamond Shop**, built wi
   - Input validation, generic auth errors (no account enumeration), security headers + CSP, no-store API responses.
 - **Design**: dark diamond-themed UI with gold/ice accents, split-panel auth pages, fully responsive down to small phones.
 
+## Step 2 — Home Page (delivered)
+
+- **Home Page** for signed-in customers at `/` (guests still see the landing page): A2K logo + name in the header, the customer's name, and their real wallet balance.
+- **Sections**: Diamond Packages (4), Weekly Membership and Monthly Membership cards, special VIP offers, and Recent Orders (latest 5 real orders, empty state when none).
+- **Bottom navigation**: Home, Shop, Wallet, Support (routed pages, active state).
+- **Theme**: blue / dark navy, mobile-first, swipeable package rail on phones, grid layouts on tablet/desktop.
+- **Honest data**: `/api/home` serves only values stored on the account record; Step 1 accounts without wallet/order fields read as `$0.00` and an empty orders list — nothing is fabricated and existing accounts are preserved untouched.
+- Auth, login and registration pages are unchanged.
+
 ## Project layout
 
 ```
 client/            React + TypeScript client (Vite)
-  src/pages        LandingPage, LoginPage, RegisterPage, DashboardPage
-  src/components   AuthLayout, FormField, ProtectedRoute, DiamondMark
+  src/pages        HomePage, ShopPage, WalletPage, SupportPage, LandingPage, LoginPage, RegisterPage, DashboardPage
+  src/components   AppShell, BottomNav, AuthLayout, FormField, ProtectedRoute, DiamondMark
   src/context      AuthContext (session state)
-  src/lib          api client, validation, password strength
+  src/lib          api client, format, validation, password strength
 server/            Express + TypeScript API
   src/app.ts       createApp() — routes, middleware, static serving
   src/security.ts  bcrypt, JWT, validation, rate limiter
   src/store.ts     JSON-file user store (data/users.json)
+  src/catalog.ts   Home Page shop content (packages, memberships, VIP offers)
   src/index.ts     entrypoint (0.0.0.0:$PORT)
 tests/             API tests (node --test)
 ```
@@ -57,10 +67,11 @@ npm run typecheck
 | POST | `/api/auth/login` | — | Sign in with `identifier` (email or username) + `password` |
 | POST | `/api/auth/logout` | — | Clears the session cookie |
 | GET | `/api/auth/me` | Cookie | Current user |
-| GET | `/api/account/overview` | Cookie | Member dashboard data |
+| GET | `/api/account/overview` | Cookie | Member dashboard data (real wallet, membership and order count) |
+| GET | `/api/home` | Cookie | Home Page data: user, wallet, membership, shop content, recent orders |
 | GET | `/api/health` | — | Health check |
 
 ## Notes & next steps
 
 - Accounts are stored in `data/users.json`. On AppJet's Free plan the filesystem is ephemeral, so accounts survive restarts but not a redeploy; swap `server/src/store.ts` for a database (e.g. Supabase/Postgres) when accounts must persist permanently.
-- Planned next steps: catalogue & product details, wishlist/cart, checkout, order tracking.
+- Planned next steps (Step 3+): interactive catalogue, wishlist/cart, checkout, top-up and membership purchases, order tracking, support desk.
