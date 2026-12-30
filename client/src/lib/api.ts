@@ -76,6 +76,65 @@ export interface HomeData {
   recentOrders: OrderSummary[];
 }
 
+export type ShopCategoryId = 'all' | 'diamonds' | 'weekly-membership' | 'monthly-membership';
+
+export interface ShopCategory {
+  id: ShopCategoryId;
+  label: string;
+  blurb: string;
+}
+
+export interface ShopProduct {
+  id: string;
+  kind: 'diamonds' | 'membership';
+  category: 'diamonds' | 'weekly-membership' | 'monthly-membership';
+  name: string;
+  diamonds: number;
+  bonusDiamonds: number;
+  priceBdt: number;
+  period?: 'week' | 'month';
+  tagline: string;
+  badge?: string;
+  highlight?: string;
+  perks?: string[];
+}
+
+export interface ShopData {
+  currency: string;
+  currencySymbol: string;
+  manualFulfillmentNote: string;
+  categories: ShopCategory[];
+  products: ShopProduct[];
+}
+
+export interface OrderItem {
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+export interface OrderDetail {
+  id: string;
+  reference: string;
+  createdAt: string;
+  status: string;
+  currency: string;
+  totalCents: number;
+  playerUid: string | null;
+  packageId: string | null;
+  packageName: string | null;
+  packageCategory: string | null;
+  diamonds: number | null;
+  bonusDiamonds: number | null;
+  paymentStatus: 'pending' | 'paid';
+  deliveryStatus: 'pending' | 'delivered';
+  items: OrderItem[];
+}
+
+export interface AdminOrder extends OrderDetail {
+  customer: { id: string; username: string; email: string };
+}
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {
@@ -135,5 +194,20 @@ export const api = {
   },
   home() {
     return request<HomeData>('/home');
+  },
+  shop() {
+    return request<ShopData>('/shop');
+  },
+  orders() {
+    return request<{ orders: OrderDetail[]; count: number }>('/orders');
+  },
+  createOrder(payload: { packageId: string; playerUid: string }) {
+    return request<{ order: OrderDetail; notice: string }>('/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  adminOrders() {
+    return request<{ orders: AdminOrder[]; count: number }>('/admin/orders');
   }
 };

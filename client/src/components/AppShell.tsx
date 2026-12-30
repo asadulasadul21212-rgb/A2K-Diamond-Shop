@@ -32,6 +32,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <BrandLogo compact />
         </Link>
         <div className="app-header-right">
+          {user?.role === 'admin' && (
+            <Link to="/admin/orders" className="app-admin-link">
+              Admin
+            </Link>
+          )}
           {user && (
             <span className="app-user" title={user.email}>
               <span className="app-avatar" aria-hidden="true">

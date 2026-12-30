@@ -33,6 +33,17 @@ export function validateConfirmPassword(password: string, confirm: string): stri
   return null;
 }
 
+export const PLAYER_UID_PATTERN = /^[0-9]{8,12}$/;
+
+export function validatePlayerUid(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Free Fire Player UID is required.';
+  if (!PLAYER_UID_PATTERN.test(trimmed)) {
+    return 'Enter a valid Free Fire Player UID — 8 to 12 digits, numbers only.';
+  }
+  return null;
+}
+
 export interface PasswordStrength {
   score: 0 | 1 | 2 | 3 | 4;
   label: string;
