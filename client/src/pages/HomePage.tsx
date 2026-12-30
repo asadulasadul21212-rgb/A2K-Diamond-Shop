@@ -57,7 +57,7 @@ export function HomePage() {
 
       {loading && !data && (
         <div className="home-loading" role="status" aria-live="polite">
-          <span className="spinner" aria-hidden="true" />
+          <span className="app-loader-ring" aria-hidden="true" />
           <span>Loading your home page…</span>
         </div>
       )}

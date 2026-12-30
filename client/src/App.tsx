@@ -15,8 +15,8 @@ function HomeGate() {
 
   if (status === 'loading') {
     return (
-      <div className="page-loader" role="status" aria-live="polite">
-        <span className="spinner" aria-hidden="true" />
+      <div className="app-gate-loader" role="status" aria-live="polite">
+        <span className="app-loader-ring" aria-hidden="true" />
         <span>Checking your session…</span>
       </div>
     );

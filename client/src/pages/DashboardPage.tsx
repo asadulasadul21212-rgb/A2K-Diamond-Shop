@@ -61,9 +61,14 @@ export function DashboardPage() {
         <Link to="/" className="topbar-brand">
           <BrandLogo compact />
         </Link>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onLogout} disabled={signingOut}>
-          {signingOut ? 'Signing out…' : 'Sign out'}
-        </button>
+        <div className="topbar-actions">
+          <Link to="/" className="btn btn-ghost btn-sm">
+            Home page
+          </Link>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onLogout} disabled={signingOut}>
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
       </header>
 
       <main className="dash-main">
@@ -137,11 +142,11 @@ export function DashboardPage() {
           <ul className="roadmap">
             <li>
               <span className="roadmap-tag">Step 2</span>
-              <span>Catalogue &amp; product details for certified diamonds</span>
+              <span>Home Page with diamond packages, memberships and VIP offers — live now</span>
             </li>
             <li>
               <span className="roadmap-tag">Step 3</span>
-              <span>Wishlist, cart and secure checkout</span>
+              <span>Catalogue, wishlist, cart and secure checkout</span>
             </li>
             <li>
               <span className="roadmap-tag">Step 4</span>
