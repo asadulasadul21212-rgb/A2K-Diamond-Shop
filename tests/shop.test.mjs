@@ -105,7 +105,7 @@ function sessionCookieFrom(setCookies) {
 }
 
 async function login(email, password) {
-  const res = await call('POST', '/api/auth/login', { body: { email, password } });
+  const res = await call('POST', '/api/auth/login', { body: { identifier: email, password } });
   assert.equal(res.res.status, 200, `login failed for ${email}: ${JSON.stringify(res.json)}`);
   return sessionCookieFrom(res.setCookie);
 }
@@ -117,7 +117,6 @@ test('/api/shop requires authentication', async () => {
 });
 
 test('/api/shop returns BDT packages, memberships and categories with ৳ BDT prices', async () => {
-  limiters.login.clear();
   const cookie = await login('legacy.member@example.com', legacyPassword);
   const { res, json } = await call('GET', '/api/shop', { cookie });
   assert.equal(res.status, 200);
