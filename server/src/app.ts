@@ -47,7 +47,7 @@ export function createApp(options: AppOptions = {}): AppBundle {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use((req: Request, res: Response, next: NextFunction) => {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -75,8 +75,7 @@ export function createApp(options: AppOptions = {}): AppBundle {
   const api = express.Router();
 
   // API responses must never be cached.
-  api.use((req: Request, res: Response, next: NextFunction) => {
-    void req;
+  api.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
