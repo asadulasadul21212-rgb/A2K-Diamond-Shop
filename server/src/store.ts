@@ -1,6 +1,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+export interface StoredOrderItem {
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+
+/** Real order record; created only by actual purchases in later steps. */
+export interface StoredOrder {
+  id: string;
+  reference: string;
+  createdAt: string;
+  status: OrderStatus;
+  totalCents: number;
+  currency: string;
+  items: StoredOrderItem[];
+}
+
+export interface StoredMembership {
+  plan: 'weekly' | 'monthly';
+  status: 'active' | 'cancelled' | 'expired';
+  startedAt: string;
+  renewsAt: string | null;
+}
+
 export interface StoredUser {
   id: string;
   username: string;
@@ -10,6 +36,10 @@ export interface StoredUser {
   passwordHash: string;
   role: 'customer' | 'admin';
   createdAt: string;
+  /** Real wallet balance in minor units (cents). Legacy records without it mean 0. */
+  walletBalanceCents?: number;
+  membership?: StoredMembership | null;
+  orders?: StoredOrder[];
 }
 
 export interface PublicUser {
@@ -28,6 +58,40 @@ export function toPublicUser(user: StoredUser): PublicUser {
     role: user.role,
     createdAt: user.createdAt
   };
+}
+
+// ---- Real account values, read without mutating legacy records ----
+
+/** Wallet balance in cents; accounts created in Step 1 have no field and are genuinely 0. */
+export function walletBalanceCentsOf(user: StoredUser): number {
+  const value = user.walletBalanceCents;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.trunc(value);
+}
+
+/** Orders actually stored on the account (never synthesized). */
+export function ordersOf(user: StoredUser): StoredOrder[] {
+  if (!Array.isArray(user.orders)) return [];
+  return user.orders.filter(
+    (order): order is StoredOrder =>
+      Boolean(order) &&
+      typeof order === 'object' &&
+      typeof order.id === 'string' &&
+      typeof order.reference === 'string' &&
+      typeof order.createdAt === 'string' &&
+      typeof order.status === 'string'
+  );
+}
+
+/** Stored membership, or null when the account has none. */
+export function membershipOf(user: StoredUser): StoredMembership | null {
+  const membership = user.membership;
+  if (!membership || typeof membership !== 'object') return null;
+  if (membership.plan !== 'weekly' && membership.plan !== 'monthly') return null;
+  if (membership.status !== 'active' && membership.status !== 'cancelled' && membership.status !== 'expired') {
+    return null;
+  }
+  return membership;
 }
 
 interface StoreShape {

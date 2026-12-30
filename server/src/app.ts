@@ -3,7 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
-import { UserStore, toPublicUser, type StoredUser } from './store.js';
+import {
+  UserStore,
+  membershipOf,
+  ordersOf,
+  toPublicUser,
+  walletBalanceCentsOf,
+  type StoredOrder,
+  type StoredUser
+} from './store.js';
+import { DIAMOND_PACKAGES, MEMBERSHIP_PLANS, VIP_OFFERS } from './catalog.js';
 import {
   RateLimiter,
   SESSION_COOKIE,
@@ -188,7 +197,10 @@ export function createApp(options: AppOptions = {}): AppBundle {
       emailLower: cleanEmail,
       passwordHash,
       role: 'customer',
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      walletBalanceCents: 0,
+      membership: null,
+      orders: []
     };
 
     try {
@@ -263,12 +275,67 @@ export function createApp(options: AppOptions = {}): AppBundle {
     res.json({ user: toPublicUser(req.user!) });
   });
 
-  // ---- Protected account summary (placeholder for future shop features) ----
+  // ---- Protected account data (only real values stored on the user record) ----
+  const WALLET_CURRENCY = 'USD';
+
+  const membershipSummaryOf = (user: StoredUser) => {
+    const membership = membershipOf(user);
+    return {
+      active: Boolean(membership && membership.status === 'active'),
+      plan: membership?.plan ?? null,
+      status: membership?.status ?? null,
+      startedAt: membership?.startedAt ?? null,
+      renewsAt: membership?.renewsAt ?? null
+    };
+  };
+
+  const toOrderSummary = (order: StoredOrder) => ({
+    id: order.id,
+    reference: order.reference,
+    createdAt: order.createdAt,
+    status: order.status,
+    currency: order.currency || WALLET_CURRENCY,
+    totalCents: Number.isFinite(order.totalCents) ? order.totalCents : 0,
+    itemCount: Array.isArray(order.items)
+      ? order.items.reduce(
+          (sum, item) => sum + (Number.isFinite(item?.quantity) ? item.quantity : 0),
+          0
+        )
+      : 0
+  });
+
   api.get('/account/overview', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.user!;
     res.json({
-      user: toPublicUser(req.user!),
-      memberSince: req.user!.createdAt,
-      stats: { orders: 0, wishlist: 0, loyaltyPoints: 0 }
+      user: toPublicUser(user),
+      memberSince: user.createdAt,
+      wallet: { balanceCents: walletBalanceCentsOf(user), currency: WALLET_CURRENCY },
+      membership: membershipSummaryOf(user),
+      stats: { orders: ordersOf(user).length, wishlist: 0, loyaltyPoints: 0 }
+    });
+  });
+
+  // ---- Home page: real account values plus the shop catalogue ----
+  api.get('/home', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.user!;
+    const recentOrders = ordersOf(user)
+      .slice()
+      .sort((a, b) => {
+        const aTime = Date.parse(a.createdAt);
+        const bTime = Date.parse(b.createdAt);
+        return (Number.isNaN(bTime) ? 0 : bTime) - (Number.isNaN(aTime) ? 0 : aTime);
+      })
+      .slice(0, 5)
+      .map(toOrderSummary);
+
+    res.json({
+      user: toPublicUser(user),
+      wallet: { balanceCents: walletBalanceCentsOf(user), currency: WALLET_CURRENCY },
+      membership: membershipSummaryOf(user),
+      diamondPackages: DIAMOND_PACKAGES,
+      memberships: MEMBERSHIP_PLANS,
+      vipOffers: VIP_OFFERS,
+      recentOrders
     });
   });
 
