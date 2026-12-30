@@ -12,7 +12,17 @@ import {
   type StoredOrder,
   type StoredUser
 } from './store.js';
-import { DIAMOND_PACKAGES, MEMBERSHIP_PLANS, VIP_OFFERS } from './catalog.js';
+import {
+  DIAMOND_PACKAGES,
+  MANUAL_FULFILLMENT_NOTE,
+  MEMBERSHIP_PLANS,
+  SHOP_CATEGORIES,
+  SHOP_CURRENCY,
+  SHOP_CURRENCY_SYMBOL,
+  SHOP_PRODUCTS,
+  VIP_OFFERS,
+  findShopProduct
+} from './catalog.js';
 import {
   RateLimiter,
   SESSION_COOKIE,
@@ -21,6 +31,7 @@ import {
   signSessionToken,
   validateEmail,
   validatePassword,
+  validatePlayerUid,
   validateUsername,
   verifyPassword,
   verifySessionToken,
@@ -29,6 +40,8 @@ import {
 
 interface AppOptions {
   dataDir?: string;
+  /** Emails that receive admin access in addition to accounts stored with role 'admin'. */
+  adminEmails?: string[];
 }
 
 interface AuthedRequest extends Request {
@@ -51,6 +64,11 @@ export function createApp(options: AppOptions = {}): AppBundle {
   const loginByIp = new RateLimiter(30, LOGIN_WINDOW_MS);
   const loginByIdentifier = new RateLimiter(LOGIN_LIMIT, LOGIN_WINDOW_MS);
   const register = new RateLimiter(REGISTER_LIMIT, REGISTER_WINDOW_MS);
+  const adminEmails = new Set(
+    (options.adminEmails ?? (process.env.A2K_ADMIN_EMAILS ?? '').split(','))
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   const app = express();
   app.set('trust proxy', 1);
@@ -114,12 +132,18 @@ export function createApp(options: AppOptions = {}): AppBundle {
     });
   };
 
+  const withEffectiveRole = (user: StoredUser): StoredUser => {
+    if (user.role === 'admin' || !adminEmails.has(user.emailLower)) return user;
+    return { ...user, role: 'admin' };
+  };
+
   const getSessionUser = (req: AuthedRequest): StoredUser | undefined => {
     const token = req.cookies?.[SESSION_COOKIE];
     if (typeof token !== 'string' || !token) return undefined;
     const userId = verifySessionToken(token);
     if (!userId) return undefined;
-    return store.findById(userId);
+    const user = store.findById(userId);
+    return user ? withEffectiveRole(user) : undefined;
   };
 
   const requireAuth = (req: AuthedRequest, res: Response, next: NextFunction): void => {
@@ -213,7 +237,7 @@ export function createApp(options: AppOptions = {}): AppBundle {
 
     register.consume(ip);
     setSessionCookie(req, res, user.id);
-    res.status(201).json({ user: toPublicUser(user) });
+    res.status(201).json({ user: toPublicUser(withEffectiveRole(user)) });
   });
 
   // ---- Login ----
@@ -261,7 +285,7 @@ export function createApp(options: AppOptions = {}): AppBundle {
 
     loginByIdentifier.reset(key);
     setSessionCookie(req, res, user.id);
-    res.json({ user: toPublicUser(user) });
+    res.json({ user: toPublicUser(withEffectiveRole(user)) });
   });
 
   // ---- Logout ----
@@ -337,6 +361,140 @@ export function createApp(options: AppOptions = {}): AppBundle {
       vipOffers: VIP_OFFERS,
       recentOrders
     });
+  });
+
+  // ---- Diamond Shop catalogue and orders (Step 3) ----
+  const sortNewestFirst = (orders: StoredOrder[]): StoredOrder[] =>
+    orders.slice().sort((a, b) => {
+      const aTime = Date.parse(a.createdAt);
+      const bTime = Date.parse(b.createdAt);
+      return (Number.isNaN(bTime) ? 0 : bTime) - (Number.isNaN(aTime) ? 0 : aTime);
+    });
+
+  const toOrderDetail = (order: StoredOrder) => ({
+    id: order.id,
+    reference: order.reference,
+    createdAt: order.createdAt,
+    status: order.status,
+    currency: order.currency || SHOP_CURRENCY,
+    totalCents: Number.isFinite(order.totalCents) ? order.totalCents : 0,
+    playerUid: typeof order.playerUid === 'string' ? order.playerUid : null,
+    packageId: typeof order.packageId === 'string' ? order.packageId : null,
+    packageName:
+      typeof order.packageName === 'string'
+        ? order.packageName
+        : Array.isArray(order.items) && order.items[0]?.name
+          ? order.items[0].name
+          : null,
+    packageCategory: typeof order.packageCategory === 'string' ? order.packageCategory : null,
+    diamonds: typeof order.diamonds === 'number' && Number.isFinite(order.diamonds) ? order.diamonds : null,
+    bonusDiamonds:
+      typeof order.bonusDiamonds === 'number' && Number.isFinite(order.bonusDiamonds)
+        ? order.bonusDiamonds
+        : null,
+    paymentStatus: order.paymentStatus === 'paid' ? 'paid' : 'pending',
+    deliveryStatus: order.deliveryStatus === 'delivered' ? 'delivered' : 'pending',
+    items: Array.isArray(order.items)
+      ? order.items.map((item) => ({
+          name: typeof item?.name === 'string' ? item.name : 'Item',
+          quantity: Number.isFinite(item?.quantity) ? item.quantity : 1,
+          unitPriceCents: Number.isFinite(item?.unitPriceCents) ? item.unitPriceCents : 0
+        }))
+      : []
+  });
+
+  const generateOrderReference = (): string => {
+    const existing = new Set(store.allOrders().map(({ order }) => order.reference));
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const candidate = `A2K-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      if (!existing.has(candidate)) return candidate;
+    }
+    return `A2K-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  };
+
+  api.get('/shop', requireAuth, (_req: Request, res: Response) => {
+    res.json({
+      currency: SHOP_CURRENCY,
+      currencySymbol: SHOP_CURRENCY_SYMBOL,
+      manualFulfillmentNote: MANUAL_FULFILLMENT_NOTE,
+      categories: SHOP_CATEGORIES,
+      products: SHOP_PRODUCTS,
+      diamondPackages: DIAMOND_PACKAGES,
+      memberships: MEMBERSHIP_PLANS
+    });
+  });
+
+  // A customer's own orders only — never another account's records.
+  api.get('/orders', requireAuth, (req: AuthedRequest, res: Response) => {
+    const orders = sortNewestFirst(ordersOf(req.user!)).map(toOrderDetail);
+    res.json({ orders, count: orders.length });
+  });
+
+  // Saves a purchase request. No payment is charged and no diamonds are delivered
+  // automatically: the order stays pending for the A2K team to process manually.
+  api.post('/orders', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const body = bodyOf(req);
+    const packageId = typeof body.packageId === 'string' ? body.packageId.trim() : '';
+    const product = packageId ? findShopProduct(packageId) : undefined;
+
+    const fieldErrors: FieldErrors = {};
+    if (!packageId) {
+      fieldErrors.packageId = 'Choose a package before placing your order.';
+    } else if (!product) {
+      fieldErrors.packageId = 'That package is no longer available. Please pick another package.';
+    }
+    const uidError = validatePlayerUid(body.playerUid);
+    if (uidError) fieldErrors.playerUid = uidError;
+
+    if (Object.keys(fieldErrors).length > 0 || !product) {
+      res.status(400).json({ error: 'Please correct the highlighted fields.', fieldErrors });
+      return;
+    }
+
+    const user = req.user!;
+    const totalCents = Math.round(product.priceBdt * 100);
+    const order: StoredOrder = {
+      id: crypto.randomUUID(),
+      reference: generateOrderReference(),
+      createdAt: new Date().toISOString(),
+      status: 'pending',
+      totalCents,
+      currency: SHOP_CURRENCY,
+      items: [{ name: product.name, quantity: 1, unitPriceCents: totalCents }],
+      playerUid: (body.playerUid as string).trim(),
+      packageId: product.id,
+      packageName: product.name,
+      packageCategory: product.category,
+      diamonds: product.diamonds,
+      bonusDiamonds: product.bonusDiamonds,
+      paymentStatus: 'pending',
+      deliveryStatus: 'pending'
+    };
+
+    try {
+      const saved = await store.appendOrder(user.id, order);
+      if (!saved) {
+        res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+        return;
+      }
+      res.status(201).json({ order: toOrderDetail(saved), notice: MANUAL_FULFILLMENT_NOTE });
+    } catch (err) {
+      console.error('[orders] Failed to save order:', (err as Error).message);
+      res.status(500).json({ error: 'We could not save your order right now. Please try again.' });
+    }
+  });
+
+  // Admin view: every customer's orders with the owning customer's details.
+  api.get('/admin/orders', requireAuth, (req: AuthedRequest, res: Response) => {
+    if (req.user!.role !== 'admin') {
+      res.status(403).json({ error: 'Administrator access is required to view all orders.' });
+      return;
+    }
+    const orders = store.allOrders().map(({ user, order }) => ({
+      ...toOrderDetail(order),
+      customer: { id: user.id, username: user.username, email: user.email }
+    }));
+    res.json({ orders, count: orders.length });
   });
 
   api.use((_req: Request, res: Response) => {
