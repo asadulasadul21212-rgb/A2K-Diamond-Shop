@@ -145,11 +145,14 @@ test('/api/shop returns BDT packages, memberships and categories with ৳ BDT pr
   }
 
   const weekly = json.products.find((p) => p.id === 'weekly');
-  assert.equal(weekly.priceBdt, 85);
+  assert.equal(weekly.priceBdt, 850);
   assert.equal(weekly.period, 'week');
   const monthly = json.products.find((p) => p.id === 'monthly');
-  assert.equal(monthly.priceBdt, 850);
+  assert.equal(monthly.priceBdt, 2450);
   assert.equal(monthly.period, 'month');
+  const spark = json.products.find((p) => p.id === 'spark');
+  assert.equal(spark.priceBdt, 85);
+  assert.equal(spark.diamonds, 60);
 });
 
 test('customers can only see their own orders (legacy records stay intact)', async () => {
@@ -175,7 +178,7 @@ test('order submission validates Player UID and package before saving', async ()
 
   const badUid = await call('POST', '/api/orders', {
     cookie,
-    body: { packageId: 'diamonds-86', playerUid: 'abc123' }
+    body: { packageId: 'spark', playerUid: 'abc123' }
   });
   assert.equal(badUid.res.status, 400);
   assert.ok(badUid.json.fieldErrors.playerUid);
@@ -183,14 +186,14 @@ test('order submission validates Player UID and package before saving', async ()
 
   const shortUid = await call('POST', '/api/orders', {
     cookie,
-    body: { packageId: 'diamonds-86', playerUid: '1234567' }
+    body: { packageId: 'spark', playerUid: '1234567' }
   });
   assert.equal(shortUid.res.status, 400);
   assert.ok(shortUid.json.fieldErrors.playerUid);
 
   const missingUid = await call('POST', '/api/orders', {
     cookie,
-    body: { packageId: 'diamonds-86' }
+    body: { packageId: 'spark' }
   });
   assert.equal(missingUid.res.status, 400);
   assert.ok(missingUid.json.fieldErrors.playerUid);
@@ -206,7 +209,7 @@ test('order submission validates Player UID and package before saving', async ()
   assert.equal(stillEmpty.json.count, 0, 'invalid submissions are not saved');
 
   const unauth = await call('POST', '/api/orders', {
-    body: { packageId: 'diamonds-86', playerUid: '123456789' }
+    body: { packageId: 'spark', playerUid: '123456789' }
   });
   assert.equal(unauth.res.status, 401);
 });
@@ -216,22 +219,22 @@ test('submitted order is saved, scoped to the buyer, and pending manual fulfilme
 
   const created = await call('POST', '/api/orders', {
     cookie,
-    body: { packageId: 'diamonds-86', playerUid: ' 123456789 ' }
+    body: { packageId: 'spark', playerUid: ' 123456789 ' }
   });
   assert.equal(created.res.status, 201, JSON.stringify(created.json));
   const order = created.json.order;
   assert.match(order.reference, /^A2K-[A-Z0-9]+$/);
   assert.equal(order.playerUid, '123456789');
-  assert.equal(order.packageId, 'diamonds-86');
+  assert.equal(order.packageId, 'spark');
   assert.equal(order.packageCategory, 'diamonds');
   assert.equal(order.currency, 'BDT');
   assert.equal(order.totalCents, 8500);
-  assert.equal(order.diamonds, 86);
-  assert.equal(order.bonusDiamonds, 8);
+  assert.equal(order.diamonds, 60);
+  assert.equal(order.bonusDiamonds, 0);
   assert.equal(order.status, 'pending');
   assert.equal(order.paymentStatus, 'pending');
   assert.equal(order.deliveryStatus, 'pending');
-  assert.equal(order.items[0].name, 'Starter 86');
+  assert.equal(order.items[0].name, 'Spark');
   assert.match(created.json.notice, /manual/i);
 
   // Saved to disk in the JSON store.
@@ -258,8 +261,8 @@ test('submitted order is saved, scoped to the buyer, and pending manual fulfilme
 test('weekly and monthly membership orders save the membership category and period quantity', async () => {
   const cookie = await login('legacy.member@example.com', legacyPassword);
   for (const [packageId, expected] of [
-    ['weekly', { totalCents: 8500, diamonds: 50, category: 'weekly-membership', name: 'Weekly Membership' }],
-    ['monthly', { totalCents: 85000, diamonds: 250, category: 'monthly-membership', name: 'Monthly Membership' }]
+    ['weekly', { totalCents: 85000, diamonds: 50, category: 'weekly-membership', name: 'Weekly Membership' }],
+    ['monthly', { totalCents: 245000, diamonds: 250, category: 'monthly-membership', name: 'Monthly Membership' }]
   ]) {
     const res = await call('POST', '/api/orders', {
       cookie,
@@ -294,7 +297,7 @@ test('/api/admin/orders rejects customers and lists every customer order for adm
   assert.ok(references.includes('A2K-1001'), 'legacy customer order is included');
   assert.ok(new Set(references).size === references.length, 'references are unique');
 
-  const newOrder = all.json.orders.find((o) => o.packageId === 'diamonds-86');
+  const newOrder = all.json.orders.find((o) => o.packageId === 'spark');
   assert.equal(newOrder.customer.username, 'legacy_member');
   assert.equal(newOrder.customer.email, 'legacy.member@example.com');
   assert.ok(!('passwordHash' in newOrder.customer), 'customer secrets are not exposed');
