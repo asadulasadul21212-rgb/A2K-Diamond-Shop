@@ -9,7 +9,7 @@ export interface StoredOrderItem {
 
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 
-/** Real order record; created only by actual purchases in later steps. */
+/** Real order record; created only when a customer submits an order request. */
 export interface StoredOrder {
   id: string;
   reference: string;
@@ -18,6 +18,16 @@ export interface StoredOrder {
   totalCents: number;
   currency: string;
   items: StoredOrderItem[];
+  /** Free Fire Player UID supplied by the customer for manual top-up. */
+  playerUid?: string;
+  packageId?: string;
+  packageName?: string;
+  packageCategory?: string;
+  diamonds?: number;
+  bonusDiamonds?: number;
+  /** Manual processing only: no online payment or automatic delivery is performed. */
+  paymentStatus?: 'pending' | 'paid';
+  deliveryStatus?: 'pending' | 'delivered';
 }
 
 export interface StoredMembership {
@@ -172,6 +182,33 @@ export class UserStore {
 
   count(): number {
     return this.users.length;
+  }
+
+  allUsers(): StoredUser[] {
+    return this.users.slice();
+  }
+
+  /** Persists a new order onto the owning user record without touching other fields. */
+  async appendOrder(userId: string, order: StoredOrder): Promise<StoredOrder | undefined> {
+    const user = this.findById(userId);
+    if (!user) return undefined;
+    const existing = Array.isArray(user.orders) ? user.orders : [];
+    user.orders = [...existing, order];
+    await this.persist();
+    return order;
+  }
+
+  /** All stored orders across every customer, newest first, for admin reporting. */
+  allOrders(): Array<{ user: StoredUser; order: StoredOrder }> {
+    const rows: Array<{ user: StoredUser; order: StoredOrder }> = [];
+    for (const user of this.users) {
+      for (const order of ordersOf(user)) rows.push({ user, order });
+    }
+    return rows.sort((a, b) => {
+      const aTime = Date.parse(a.order.createdAt);
+      const bTime = Date.parse(b.order.createdAt);
+      return (Number.isNaN(bTime) ? 0 : bTime) - (Number.isNaN(aTime) ? 0 : aTime);
+    });
   }
 
   /** Used by tests to reset state between cases. */

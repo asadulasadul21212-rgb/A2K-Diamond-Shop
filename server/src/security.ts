@@ -91,6 +91,17 @@ export function validatePassword(value: unknown): string | null {
   return null;
 }
 
+export const PLAYER_UID_PATTERN = /^[0-9]{8,12}$/;
+
+export function validatePlayerUid(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return 'Free Fire Player UID is required.';
+  const trimmed = value.trim();
+  if (!PLAYER_UID_PATTERN.test(trimmed)) {
+    return 'Enter a valid Free Fire Player UID: 8–12 digits, numbers only.';
+  }
+  return null;
+}
+
 // ---------- Rate limiting (in-memory sliding window) ----------
 
 interface Bucket {
