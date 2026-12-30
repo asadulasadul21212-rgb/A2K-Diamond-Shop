@@ -75,7 +75,8 @@ export function createApp(options: AppOptions = {}): AppBundle {
   const api = express.Router();
 
   // API responses must never be cached.
-  api.use((_req: Request, res: Response, next: NextFunction) => {
+  api.use((req: Request, res: Response, next: NextFunction) => {
+    void req;
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
